@@ -1156,13 +1156,15 @@ async function cloudLoad(){
   // 최초 1회: 시드 데이터를 서버에 올림(총관리자만)
   if(isAdmin()&&(!divs||!divs.length)){ markDirty(); metaDirty=true; cloudPush(); }
 }
+let liveChannel=null;
 async function cloudInit(){
   if(!supa){ setCloudDot(null); return; }
   try{
     await cloudLoad();
     await tasksLoad();
     setCloudDot(true);
-    supa.channel("anchor-live")
+    if(liveChannel){ try{ await supa.removeChannel(liveChannel); }catch(e){} liveChannel=null; }  // 중복 구독 방지
+    liveChannel=supa.channel("anchor-live-"+Date.now())
       .on("postgres_changes",{event:"*",schema:"public",table:"division_state"},p=>{
         if(!p.new) return;
         if(p.new.updated_by===session?.user?.id) return;      // 내 변경은 무시
@@ -2437,6 +2439,7 @@ function showAuth(show){
   $("#authGate").style.display=show?"flex":"none";
   document.querySelector(".wrap").style.display=show?"none":"block";
 }
+let lastSessionKey=null, sessionBusy=false;
 async function authInit(){
   if(!supa){ showAuth(false); return; }
   const {data:{session:s}}=await supa.auth.getSession();
@@ -2444,6 +2447,12 @@ async function authInit(){
   supa.auth.onAuthStateChange((_e,s2)=>onSession(s2));
 }
 async function onSession(s){
+  const key=s?.user?.id||"guest";
+  if(key===lastSessionKey||sessionBusy) return;   // 중복 호출 무시(INITIAL_SESSION 등)
+  lastSessionKey=key; sessionBusy=true;
+  try{ await onSessionInner(s); } finally { sessionBusy=false; }
+}
+async function onSessionInner(s){
   session=s||null;
   if(!session){                       // 비로그인 = 열람 전용(게스트)으로 바로 입장
     profile=null;
