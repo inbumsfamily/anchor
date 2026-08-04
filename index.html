@@ -561,6 +561,23 @@
     color:var(--text);font-size:15.5px;font-weight:800;padding:3px 0;font-family:inherit;letter-spacing:-.3px}
   .admd-name:focus{outline:none;border-bottom-color:var(--accent)}
   .admd-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  /* 예산 관리 탭 */
+  .bud-sum{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;background:var(--panel2);
+    border-radius:12px;padding:13px 16px;margin-bottom:14px}
+  .bud-sum span{font-size:11px;color:var(--muted);display:block}
+  .bud-sum b{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+  .bud-sum b i{font-style:normal;font-size:12px;color:var(--muted)}
+  .bud-tb td,.bud-tb th{padding:9px 10px}
+  .bud-dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:6px}
+  .bud-x{width:22px;height:22px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);
+    color:var(--muted);cursor:pointer;font-size:13px;font-weight:800;line-height:1;font-family:inherit}
+  .bud-x:hover{border-color:var(--accent);color:var(--accent)}
+  .bud-sub{background:var(--panel2);padding:10px 14px !important}
+  .bud-tb2{width:100%;border-collapse:collapse;font-size:12px}
+  .bud-tb2 th{background:transparent;font-size:10.5px;padding:4px 8px;border:none;color:var(--muted2)}
+  .bud-tb2 td{padding:5px 8px;border-top:1px dashed var(--line)}
+  .bud-tot td{background:var(--panel2);font-weight:800;font-variant-numeric:tabular-nums}
+  .bud-warn{font-size:11.5px;color:var(--bad);margin-top:8px;font-weight:600}
   .adm-hero{height:120px;border-radius:12px;border:1px solid var(--line);background-size:cover;
     background-position:center;background-color:var(--panel2);display:flex;align-items:center;justify-content:center}
   .adm-hero span{font-size:12px;color:var(--muted2)}
@@ -622,11 +639,10 @@
           <span class="hbtn" id="cloudDot" style="cursor:default;font-weight:700">로컬</span>
           <span class="hbtn" id="guestTag" style="cursor:default;display:none;background:rgba(255,255,255,.1)">열람 모드</span>
           <button class="hbtn" id="roleBtn" onclick="roleBtnClick()" style="font-weight:700">총관리자</button>
-          <button class="hbtn" id="photoBtn" title="배너 사진 변경">사진</button>
           <button class="hbtn" id="themeBtn" title="화면 밝기 전환">다크</button>
           <button class="hbtn" id="fsBtn">전체화면</button>
-          <button class="hbtn" id="exportBtn">백업</button>
-          <button class="hbtn" id="importBtn">복원</button>
+          <button class="hbtn adm-only" id="exportBtn">백업</button>
+          <button class="hbtn adm-only" id="importBtn">복원</button>
         </div>
       </div>
       <div class="hero-main">
@@ -2448,6 +2464,8 @@ function refreshRoleBtn(){
   b.title = isGuest()? "로그인하면 소속 본부 데이터를 수정할 수 있습니다" : "관리자 모드 · 회원/권한 관리";
   b.style.background = isGuest()? "rgba(255,255,255,.28)" : "";
   const g=$("#guestTag"); if(g) g.style.display = isGuest()? "inline-flex":"none";
+  // 백업·복원 등 관리 기능은 총관리자에게만 노출
+  document.querySelectorAll(".adm-only").forEach(el=>{ el.style.display = isAdmin()? "inline-flex":"none"; });
 }
 function roleBtnClick(){ if(isGuest()||offlineMode()&&false) openLogin(); else openAdminModal(); }
 function openLogin(){ showAuth(true); authErr(""); }
@@ -2558,13 +2576,16 @@ async function openAdminModal(){
 function closeAdminModal(){ $("#adminModal").classList.remove("show"); }
 let adminTab="members";
 function renderAdminBody(){
-  const tabs=[["members","회원 관리"],["divisions","본부 · 본부장"],["display","화면 설정"]];
+  const tabs=[["members","회원 관리"],["divisions","본부 · 본부장"],["budget","예산 관리"],["display","화면 설정"]];
   let h=`<div class="adm-tabs">${tabs.map(([k,t])=>
     `<button class="${adminTab===k?"on":""}" onclick="adminTab='${k}';renderAdminBody()">${t}</button>`).join("")}</div>`;
   h += adminTab==="members" ? adminMembersHtml()
      : adminTab==="divisions" ? adminDivisionsHtml()
+     : adminTab==="budget" ? adminBudgetHtml()
      : adminDisplayHtml();
   $("#adminBody").innerHTML=h;
+  const box=document.querySelector("#adminModal .modal");
+  if(box) box.style.maxWidth = adminTab==="budget" ? "900px" : "760px";
 }
 /* ── 회원 관리 ── */
 function adminMembersHtml(){
@@ -2629,6 +2650,78 @@ function adminDivColor(divId,c){
   d.colorHex=c; d.fg=fgFor(c); d.userColor=true;
   save(divId); renderAdminBody(); rerender(); toast("색상이 변경되었습니다");
 }
+/* ── 예산 관리 (엑셀식 통합 관리) ── */
+let budOpen=null;
+function adminBudgetHtml(){
+  const divs=data.divisions;
+  const tB=divs.reduce((a,d)=>a+(+d.budgetTotal||0),0);
+  const tU=divs.reduce((a,d)=>a+divUsed(d),0);
+  const tP=tB?Math.round(tU/tB*100):0;
+  let h=`<div class="bud-sum">
+    <div><span>총 배정</span><b>${fmt(tB)}</b></div>
+    <div><span>집행</span><b style="color:var(--warn)">${fmt(tU)}</b></div>
+    <div><span>잔여</span><b style="color:var(--good)">${fmt(tB-tU)}</b></div>
+    <div><span>집행률</span><b>${tP}<i>%</i></b></div>
+  </div>
+  <div class="panel"><table class="bud-tb">
+    <thead><tr>
+      <th style="width:26px"></th><th>본부</th>
+      <th style="width:110px" class="num">배정예산</th>
+      <th style="width:104px" class="num">집행</th>
+      <th style="width:96px" class="num">잔여</th>
+      <th style="width:130px">집행률</th>
+    </tr></thead><tbody>`;
+  divs.forEach(d=>{
+    const bt=+d.budgetTotal||0, u=divUsed(d), rm=bt-u, p=bt?Math.round(u/bt*100):0;
+    const open=budOpen===d.id;
+    h+=`<tr class="bud-row">
+      <td><button class="bud-x" onclick="budToggle('${d.id}')">${open?"−":"+"}</button></td>
+      <td><span class="bud-dot" style="background:${d.colorHex}"></span><b>${esc(d.name)}</b>
+        <div class="note-txt">${d.items.length}개 프로그램</div></td>
+      <td class="num"><input class="kpi-in" style="width:96px" type="number" step="0.1" value="${bt}"
+        onchange="adminDivSet('${d.id}','budgetTotal',+this.value);renderAdminBody()"></td>
+      <td class="num"><b>${fmt(u)}</b></td>
+      <td class="num" style="color:${rm<0?"var(--bad)":"var(--good)"}"><b>${fmt(rm)}</b></td>
+      <td><div class="prog-mini" style="margin-top:0"><i style="width:${Math.min(100,p)}%;background:${p>100?"var(--bad)":d.colorHex}"></i></div>
+        <div style="font-size:10.5px;color:var(--muted);margin-top:3px">${p}%</div></td>
+    </tr>`;
+    if(open){
+      h+=`<tr><td colspan="6" class="bud-sub"><table class="bud-tb2"><thead><tr>
+        <th>프로그램</th><th style="width:104px" class="num">배정</th><th style="width:104px" class="num">집행</th>
+        <th style="width:90px" class="num">잔여</th></tr></thead><tbody>`;
+      d.items.forEach(it=>{
+        const a=+it.bAlloc||0, e=+it.bUsed||0;
+        h+=`<tr>
+          <td>${esc(it.program)}${(it.records||[]).length?`<span class="rec-cnt">실적 ${it.records.length}건 합산</span>`:""}</td>
+          <td class="num"><input class="kpi-in" style="width:88px" type="number" step="0.1" value="${a||""}" placeholder="0"
+            onchange="budSetItem('${d.id}','${it.id}','bAlloc',this.value)"></td>
+          <td class="num"><input class="kpi-in" style="width:88px" type="number" step="0.1" value="${e||""}" placeholder="0"
+            onchange="budSetItem('${d.id}','${it.id}','bUsed',this.value)"></td>
+          <td class="num" style="color:${a-e<0?"var(--bad)":"var(--muted)"}">${fmt(a-e)}</td>
+        </tr>`;
+      });
+      const sa=d.items.reduce((x,i)=>x+(+i.bAlloc||0),0), se=d.items.reduce((x,i)=>x+(+i.bUsed||0),0);
+      h+=`<tr class="bud-tot"><td>프로그램 합계</td><td class="num">${fmt(sa)}</td><td class="num">${fmt(se)}</td>
+        <td class="num">${fmt(sa-se)}</td></tr>`;
+      h+=`</tbody></table>
+        ${sa>bt?`<div class="bud-warn">⚠ 프로그램 배정 합계(${fmt(sa)})가 본부 배정예산(${fmt(bt)})을 초과했습니다</div>`:""}
+      </td></tr>`;
+    }
+  });
+  h+=`<tr class="bud-tot"><td></td><td><b>전체 합계</b></td><td class="num"><b>${fmt(tB)}</b></td>
+    <td class="num"><b>${fmt(tU)}</b></td><td class="num"><b>${fmt(tB-tU)}</b></td><td class="num"><b>${tP}%</b></td></tr>`;
+  h+=`</tbody></table></div>
+  <div class="adm-note"><b>+</b> 를 눌러 프로그램별 예산을 펼쳐 편집합니다 · 집행액은 <b>실적 기록의 비용이 자동 합산</b>되며 직접 입력도 가능합니다<br>
+    수정 즉시 메인 대시보드·본부 카드에 반영됩니다 (단위: ${MONEY_UNIT})</div>`;
+  return h;
+}
+function budToggle(id){ budOpen = budOpen===id?null:id; renderAdminBody(); }
+function budSetItem(divId,itemId,field,v){
+  const d=data.divisions.find(x=>x.id===divId); const it=d?.items.find(x=>x.id===itemId);
+  if(!it) return;
+  it[field]=+v||0; save(divId); renderAdminBody(); rerender(); toast("저장되었습니다");
+}
+
 /* ── 화면 설정 ── */
 function adminDisplayHtml(){
   const hero=localStorage.getItem(HERO_KEY);
@@ -2732,7 +2825,7 @@ function applyHeroPhoto(){
   const src=localStorage.getItem(HERO_KEY);
   if(src) $("#heroPhoto").style.backgroundImage=`url("${src}")`;
 }
-$("#photoBtn").onclick=()=>{ if(!isAdmin()){ toast("배너 사진은 총관리자만 변경할 수 있습니다"); return; } $("#heroFile").click(); };
+/* 배너 사진 변경은 관리자 모드 → 화면 설정 탭에서 */
 $("#heroFile").onchange=e=>{
   const f=e.target.files[0]; if(!f) return;
   const r=new FileReader();
