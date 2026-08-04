@@ -578,6 +578,17 @@
   .bud-tb2 td{padding:5px 8px;border-top:1px dashed var(--line)}
   .bud-tot td{background:var(--panel2);font-weight:800;font-variant-numeric:tabular-nums}
   .bud-warn{font-size:11.5px;color:var(--bad);margin-top:8px;font-weight:600}
+  /* 3단계: 세목 */
+  .bud-x2{width:19px;height:19px;border-radius:5px;border:1px solid var(--line);background:var(--panel);
+    color:var(--muted);cursor:pointer;font-size:11px;font-weight:800;line-height:1;font-family:inherit;margin-right:7px}
+  .bud-x2:hover{border-color:var(--accent);color:var(--accent)}
+  .bud-sub3{background:var(--panel);padding:10px 12px !important;border-left:3px solid var(--accent)}
+  .bl-cap{font-size:11px;font-weight:800;color:var(--muted);display:flex;align-items:center;margin-bottom:8px}
+  .bl-add{margin-left:auto;padding:4px 9px !important;font-size:11px !important}
+  .bl-none{font-size:11.5px;color:var(--muted2);padding:4px 0}
+  .bl-tb{width:100%;border-collapse:collapse;font-size:11.5px}
+  .bl-tb th{background:transparent;font-size:10px;padding:3px 6px;border:none;color:var(--muted2)}
+  .bl-tb td{padding:4px 6px;border-top:1px dashed var(--line)}
   .adm-hero{height:120px;border-radius:12px;border:1px solid var(--line);background-size:cover;
     background-position:center;background-color:var(--panel2);display:flex;align-items:center;justify-content:center}
   .adm-hero span{font-size:12px;color:var(--muted2)}
@@ -2196,19 +2207,31 @@ function renderDivision(id){
 /* ---------- NAV ---------- */
 function goDivision(id){ renderDivision(id); window.scrollTo(0,0); }
 
+/* ---------- 예산 세목 (사업계획서 사업비 항목) ---------- */
+const BUDGET_CATEGORIES=["인건비","장학금","교육연구프로그램개발운영비","교육연구환경개선비",
+  "실험실습장비및기자재구입운영비","지역연계협업지원비","기업지원협력활동비","성과활용확산지원비",
+  "그 밖의 사업운영경비","간접비"];
+function lineSum(it,f){ return (it.lines||[]).reduce((a,l)=>a+(+l[f]||0),0); }
+
 /* ---------- 실적 기록(회차) ---------- */
 function targetNum(it){                      // "2회"→2, "15건"→15, "1식"→1
   const m=String(it.target||"").match(/\d+(\.\d+)?/);
   return m?parseFloat(m[0]):null;
 }
-function recalcItem(it){                     // 회차 기록 → 실적·진행률·집행예산 자동 반영
-  const recs=it.records||[];
-  if(!recs.length) return;
-  const tn=targetNum(it);
-  it.current=String(recs.length);
-  if(tn) it.progress=Math.min(100,Math.round(recs.length/tn*100));
-  const cost=recs.reduce((a,r)=>a+(+r.cost||0),0);
-  if(cost>0) it.bUsed=Math.round(cost*10)/10;
+function recalcItem(it){          // 실적 회차 → 진행률 / 예산: 세목 > 실적비용 > 직접입력
+  const recs=it.records||[], lines=it.lines||[];
+  if(recs.length){
+    const tn=targetNum(it);
+    it.current=String(recs.length);
+    if(tn) it.progress=Math.min(100,Math.round(recs.length/tn*100));
+  }
+  if(lines.length){                                  // 세목이 있으면 세목 합계가 우선
+    it.bAlloc=Math.round(lineSum(it,"planned")*10)/10;
+    it.bUsed =Math.round(lineSum(it,"executed")*10)/10;
+  }else if(recs.length){
+    const cost=recs.reduce((a,r)=>a+(+r.cost||0),0);
+    if(cost>0) it.bUsed=Math.round(cost*10)/10;
+  }
 }
 let recCtx={div:null,item:null,edit:null};
 function openRecModal(divId,itemId,recId){
@@ -2651,7 +2674,7 @@ function adminDivColor(divId,c){
   save(divId); renderAdminBody(); rerender(); toast("색상이 변경되었습니다");
 }
 /* ── 예산 관리 (엑셀식 통합 관리) ── */
-let budOpen=null;
+let budOpen=null, budOpenItem=null;
 function adminBudgetHtml(){
   const divs=data.divisions;
   const tB=divs.reduce((a,d)=>a+(+d.budgetTotal||0),0);
@@ -2691,14 +2714,52 @@ function adminBudgetHtml(){
         <th style="width:90px" class="num">잔여</th></tr></thead><tbody>`;
       d.items.forEach(it=>{
         const a=+it.bAlloc||0, e=+it.bUsed||0;
+        const lines=it.lines||[], hasL=lines.length>0, openI=budOpenItem===it.id;
         h+=`<tr>
-          <td>${esc(it.program)}${(it.records||[]).length?`<span class="rec-cnt">실적 ${it.records.length}건 합산</span>`:""}</td>
-          <td class="num"><input class="kpi-in" style="width:88px" type="number" step="0.1" value="${a||""}" placeholder="0"
-            onchange="budSetItem('${d.id}','${it.id}','bAlloc',this.value)"></td>
-          <td class="num"><input class="kpi-in" style="width:88px" type="number" step="0.1" value="${e||""}" placeholder="0"
-            onchange="budSetItem('${d.id}','${it.id}','bUsed',this.value)"></td>
+          <td><button class="bud-x2" onclick="budToggleItem('${it.id}')">${openI?"−":"+"}</button>
+            ${esc(it.program)}
+            ${hasL?`<span class="rec-cnt">세목 ${lines.length}건 합산</span>`
+                  :((it.records||[]).length?`<span class="rec-cnt">실적 ${it.records.length}건 합산</span>`:"")}</td>
+          <td class="num">${hasL?`<b>${fmt(a)}</b>`:
+            `<input class="kpi-in" style="width:88px" type="number" step="0.1" value="${a||""}" placeholder="0"
+              onchange="budSetItem('${d.id}','${it.id}','bAlloc',this.value)">`}</td>
+          <td class="num">${hasL?`<b>${fmt(e)}</b>`:
+            `<input class="kpi-in" style="width:88px" type="number" step="0.1" value="${e||""}" placeholder="0"
+              onchange="budSetItem('${d.id}','${it.id}','bUsed',this.value)">`}</td>
           <td class="num" style="color:${a-e<0?"var(--bad)":"var(--muted)"}">${fmt(a-e)}</td>
         </tr>`;
+        if(openI){
+          h+=`<tr><td colspan="4" class="bud-sub3"><div class="bl-cap">예산 세목
+            <button class="btn primary sm bl-add" onclick="budAddLine('${d.id}','${it.id}')">+ 세목 추가</button></div>`;
+          if(!lines.length) h+=`<div class="bl-none">세목이 없습니다 — 추가하면 프로그램 예산이 자동 합산됩니다</div>`;
+          else{
+            h+=`<table class="bl-tb"><thead><tr>
+              <th style="width:190px">항목</th><th>세부 내용</th>
+              <th style="width:88px" class="num">배정</th><th style="width:88px" class="num">집행</th>
+              <th style="width:112px">집행일</th><th style="width:34px"></th></tr></thead><tbody>`;
+            lines.forEach(l=>{
+              h+=`<tr>
+                <td><select class="kpi-in" style="width:180px;text-align:left;font-size:11.5px"
+                  onchange="budSetLine('${d.id}','${it.id}','${l.id}','category',this.value)">
+                  ${BUDGET_CATEGORIES.map(c=>`<option ${c===l.category?"selected":""}>${c}</option>`).join("")}</select></td>
+                <td><input class="kpi-in" style="width:100%;text-align:left;font-size:11.5px" value="${esc(l.item||"")}"
+                  placeholder="예: GPU 서버 구축" onchange="budSetLine('${d.id}','${it.id}','${l.id}','item',this.value)"></td>
+                <td class="num"><input class="kpi-in" style="width:80px" type="number" step="0.1" value="${l.planned||""}"
+                  placeholder="0" onchange="budSetLine('${d.id}','${it.id}','${l.id}','planned',this.value)"></td>
+                <td class="num"><input class="kpi-in" style="width:80px" type="number" step="0.1" value="${l.executed||""}"
+                  placeholder="0" onchange="budSetLine('${d.id}','${it.id}','${l.id}','executed',this.value)"></td>
+                <td><input class="kpi-in" style="width:104px;font-size:11px" type="date" value="${l.date||""}"
+                  onchange="budSetLine('${d.id}','${it.id}','${l.id}','date',this.value)"></td>
+                <td><button class="icon-btn del" style="padding:4px 7px" onclick="budDelLine('${d.id}','${it.id}','${l.id}')">×</button></td>
+              </tr>`;
+            });
+            h+=`<tr class="bud-tot"><td colspan="2">세목 합계</td>
+              <td class="num">${fmt(lineSum(it,"planned"))}</td>
+              <td class="num">${fmt(lineSum(it,"executed"))}</td><td colspan="2"></td></tr>`;
+            h+=`</tbody></table>`;
+          }
+          h+=`</td></tr>`;
+        }
       });
       const sa=d.items.reduce((x,i)=>x+(+i.bAlloc||0),0), se=d.items.reduce((x,i)=>x+(+i.bUsed||0),0);
       h+=`<tr class="bud-tot"><td>프로그램 합계</td><td class="num">${fmt(sa)}</td><td class="num">${fmt(se)}</td>
@@ -2715,11 +2776,35 @@ function adminBudgetHtml(){
     수정 즉시 메인 대시보드·본부 카드에 반영됩니다 (단위: ${MONEY_UNIT})</div>`;
   return h;
 }
-function budToggle(id){ budOpen = budOpen===id?null:id; renderAdminBody(); }
+function budToggle(id){ budOpen = budOpen===id?null:id; budOpenItem=null; renderAdminBody(); }
+function budToggleItem(id){ budOpenItem = budOpenItem===id?null:id; renderAdminBody(); }
 function budSetItem(divId,itemId,field,v){
   const d=data.divisions.find(x=>x.id===divId); const it=d?.items.find(x=>x.id===itemId);
   if(!it) return;
   it[field]=+v||0; save(divId); renderAdminBody(); rerender(); toast("저장되었습니다");
+}
+/* 세목 CRUD */
+function budFindItem(divId,itemId){
+  const d=data.divisions.find(x=>x.id===divId);
+  return [d, d?.items.find(x=>x.id===itemId)];
+}
+function budAddLine(divId,itemId){
+  const [d,it]=budFindItem(divId,itemId); if(!it) return;
+  it.lines=it.lines||[];
+  it.lines.push({id:"bl_"+Math.random().toString(36).slice(2,8),category:BUDGET_CATEGORIES[2],item:"",planned:0,executed:0,date:""});
+  budOpenItem=itemId; recalcItem(it); save(divId); renderAdminBody(); rerender();
+}
+function budSetLine(divId,itemId,lineId,field,v){
+  const [d,it]=budFindItem(divId,itemId); if(!it) return;
+  const l=(it.lines||[]).find(x=>x.id===lineId); if(!l) return;
+  l[field]=(field==="planned"||field==="executed")?(+v||0):v;
+  recalcItem(it); save(divId); renderAdminBody(); rerender(); toast("저장되었습니다");
+}
+function budDelLine(divId,itemId,lineId){
+  const [d,it]=budFindItem(divId,itemId); if(!it) return;
+  it.lines=(it.lines||[]).filter(x=>x.id!==lineId);
+  if(!it.lines.length) delete it.lines;
+  recalcItem(it); save(divId); renderAdminBody(); rerender(); toast("세목이 삭제되었습니다");
 }
 
 /* ── 화면 설정 ── */
