@@ -546,6 +546,24 @@
   .kpi-in{width:88px;background:var(--panel2);border:1px solid var(--line);color:var(--text);
     padding:7px 9px;border-radius:8px;font-size:13px;font-family:inherit;text-align:right;font-variant-numeric:tabular-nums}
   .kpi-in:focus{outline:none;border-color:var(--accent)}
+  /* ---- 관리자 모드 ---- */
+  .adm-tabs{display:flex;gap:4px;background:var(--panel2);border-radius:11px;padding:4px;margin-bottom:16px}
+  .adm-tabs button{flex:1;border:none;background:transparent;color:var(--muted);padding:9px;border-radius:8px;
+    font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;transition:.13s}
+  .adm-tabs button.on{background:var(--panel);color:var(--text);box-shadow:var(--shadow)}
+  .adm-note{font-size:11.5px;color:var(--muted2);margin-top:10px;line-height:1.6}
+  .avatar.av-sm{width:32px;height:32px;font-size:12px;border-width:1px}
+  .adm-div{border:1px solid var(--line);border-left:5px solid var(--dc);border-radius:14px;
+    padding:14px 16px;margin-bottom:12px;background:var(--panel)}
+  .admd-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+  .admd-badge{font-size:10.5px;font-weight:800;color:var(--dc);letter-spacing:.5px}
+  .admd-name{width:100%;background:transparent;border:none;border-bottom:1px dashed var(--line);
+    color:var(--text);font-size:15.5px;font-weight:800;padding:3px 0;font-family:inherit;letter-spacing:-.3px}
+  .admd-name:focus{outline:none;border-bottom-color:var(--accent)}
+  .admd-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .adm-hero{height:120px;border-radius:12px;border:1px solid var(--line);background-size:cover;
+    background-position:center;background-color:var(--panel2);display:flex;align-items:center;justify-content:center}
+  .adm-hero span{font-size:12px;color:var(--muted2)}
   /* ---- Color swatches ---- */
   .swatches{display:flex;gap:9px;flex-wrap:wrap;padding:4px 0}
   .sw{width:34px;height:34px;border-radius:10px;cursor:pointer;border:2px solid transparent;
@@ -618,12 +636,12 @@
           <div class="hero-sub">제주한라대학교 앵커사업 · 통합 성과관리 · 2차년도(2026.3~2027.2)</div>
         </div>
         <div class="hero-dday">
-          <div class="hd-cap">2차년도 종료까지 <span>2027.02.28</span></div>
+          <div class="hd-cap">2차년도 종료까지 <span id="hdCap">2027.02.28</span></div>
           <div class="hd-big" id="hdBig">D-</div>
           <div class="hd-timer" id="hdTimer">--일 --:--:--</div>
           <div class="hd-miles">
-            <div><span>결과보고서 작성 착수 <i>(예상 2027.01.05~)</i></span><b id="hdM1">-</b></div>
-            <div><span>3차년도 계획서 작성 <i>(예상 2026.12.01~)</i></span><b id="hdM2">-</b></div>
+            <div><span>결과보고서 작성 착수 <i id="hdL1">(예상 2027.01.05~)</i></span><b id="hdM1">-</b></div>
+            <div><span>3차년도 계획서 작성 <i id="hdL2">(예상 2026.12.01~)</i></span><b id="hdM2">-</b></div>
           </div>
         </div>
       </div>
@@ -1152,7 +1170,7 @@ async function cloudLoad(){
   if(divs&&divs.length) divs.forEach(applyDivRow);
   data=migrate(applyPalette(data));
   localStorage.setItem(STORE_KEY,JSON.stringify(data));
-  applyHeroPhoto();
+  applyHeroPhoto(); applyMilestones();
   // 최초 1회: 시드 데이터를 서버에 올림(총관리자만)
   if(isAdmin()&&(!divs||!divs.length)){ markDirty(); metaDirty=true; cloudPush(); }
 }
@@ -2538,13 +2556,25 @@ async function openAdminModal(){
   $("#adminModal").classList.add("show");
 }
 function closeAdminModal(){ $("#adminModal").classList.remove("show"); }
+let adminTab="members";
 function renderAdminBody(){
+  const tabs=[["members","회원 관리"],["divisions","본부 · 본부장"],["display","화면 설정"]];
+  let h=`<div class="adm-tabs">${tabs.map(([k,t])=>
+    `<button class="${adminTab===k?"on":""}" onclick="adminTab='${k}';renderAdminBody()">${t}</button>`).join("")}</div>`;
+  h += adminTab==="members" ? adminMembersHtml()
+     : adminTab==="divisions" ? adminDivisionsHtml()
+     : adminDisplayHtml();
+  $("#adminBody").innerHTML=h;
+}
+/* ── 회원 관리 ── */
+function adminMembersHtml(){
   const divOpts=cur=>`<option value="">(없음)</option>`+data.divisions.map(d=>
     `<option value="${d.id}" ${d.id===cur?"selected":""}>${esc(d.name)}</option>`).join("");
   const roleOpts=cur=>[["admin","총관리자"],["manager","본부관리자"],["member","팀원"],["viewer","열람"]]
     .map(([v,t])=>`<option value="${v}" ${v===cur?"selected":""}>${t}</option>`).join("");
   const wait=members.filter(m=>!m.approved), ok=members.filter(m=>m.approved);
   const row=m=>`<tr>
+    <td style="width:52px">${avatarEl(m.name||m.email||"?", hashColor(m.name||m.email||"?"), false, "sm")}</td>
     <td><b>${esc(m.name||"-")}</b><div class="note-txt">${esc(m.email||"")}</div></td>
     <td><select class="kpi-in" style="width:104px;text-align:left" onchange="adminSet('${m.id}','role',this.value)">${roleOpts(m.role)}</select></td>
     <td><select class="kpi-in" style="width:150px;text-align:left" onchange="adminSet('${m.id}','division_id',this.value)">${divOpts(m.division_id)}</select></td>
@@ -2552,16 +2582,89 @@ function renderAdminBody(){
       ? `<button class="icon-btn del" onclick="adminSet('${m.id}','approved',false)">승인취소</button>`
       : `<button class="icon-btn" style="background:var(--accent);color:#fff;border-color:var(--accent)" onclick="adminSet('${m.id}','approved',true)">승인</button>`}</td>
   </tr>`;
-  $("#adminBody").innerHTML=`
+  return `
     ${wait.length?`<div class="lkd-sec">승인 대기 (${wait.length})</div>
       <div class="panel"><table><tbody>${wait.map(row).join("")}</tbody></table></div>`:""}
     <div class="lkd-sec">구성원 (${ok.length})</div>
     <div class="panel"><table>
-      <thead><tr><th>이름 / 이메일</th><th style="width:118px">권한</th><th style="width:164px">소속 본부</th><th style="width:90px"></th></tr></thead>
-      <tbody>${ok.map(row).join("")||`<tr><td colspan="4" class="empty">아직 승인된 구성원이 없습니다</td></tr>`}</tbody>
+      <thead><tr><th></th><th>이름 / 이메일</th><th style="width:118px">권한</th><th style="width:164px">소속 본부</th><th style="width:90px"></th></tr></thead>
+      <tbody>${ok.map(row).join("")||`<tr><td colspan="5" class="empty">아직 승인된 구성원이 없습니다</td></tr>`}</tbody>
     </table></div>
-    <div class="hint" style="font-size:11.5px;color:var(--muted2);margin-top:10px">
-      권한은 서버(RLS)에서 강제됩니다 · 본부관리자·팀원은 소속 본부 데이터만 수정할 수 있습니다</div>`;
+    <div class="adm-note">권한은 서버(RLS)에서 강제됩니다 · 본부관리자·팀원은 <b>소속 본부만</b> 수정할 수 있습니다<br>
+      동그란 사진을 클릭하면 얼굴 사진을 등록할 수 있습니다</div>`;
+}
+/* ── 본부 · 본부장 관리 ── */
+function adminDivisionsHtml(){
+  return `<div class="lkd-sec">본부 정보 · 본부장</div>
+  ${data.divisions.map((d,i)=>`
+    <div class="adm-div" style="--dc:${d.colorHex};--fg:${d.fg||"#fff"}">
+      <div class="admd-head">
+        ${avatarEl(d.leader||"?", d.colorHex, false)}
+        <div style="flex:1;min-width:0">
+          <div class="admd-badge">${esc(d.code)}</div>
+          <input class="admd-name" value="${esc(d.name)}" onchange="adminDivSet('${d.id}','name',this.value)">
+        </div>
+      </div>
+      <div class="admd-grid">
+        <div class="fld"><label>본부장</label>
+          <input value="${esc(d.leader||"")}" onchange="adminDivSet('${d.id}','leader',this.value)" placeholder="이름"></div>
+        <div class="fld"><label>배정예산(백만원)</label>
+          <input type="number" step="0.1" value="${d.budgetTotal||0}" onchange="adminDivSet('${d.id}','budgetTotal',+this.value)"></div>
+      </div>
+      <div class="fld"><label>2차년도 목표</label>
+        <textarea onchange="adminDivSet('${d.id}','goal',this.value)" style="min-height:52px">${esc(d.goal||"")}</textarea></div>
+      <div class="fld"><label>본부 색상</label>
+        <div class="swatches">${COLOR_CHOICES.map(c=>
+          `<div class="sw ${c.toLowerCase()===String(d.colorHex).toLowerCase()?"on":""}" style="background:${c};--sw-fg:${fgFor(c)}"
+             onclick="adminDivColor('${d.id}','${c}')"></div>`).join("")}</div></div>
+    </div>`).join("")}
+  <div class="adm-note">본부장 사진은 <b>동그란 사진을 클릭</b>해 등록합니다 · 색상은 메인 카드·성취도·일정에 모두 반영됩니다</div>`;
+}
+function adminDivSet(divId,field,value){
+  const d=data.divisions.find(x=>x.id===divId); if(!d) return;
+  d[field]=value; save(divId); rerender(); toast("저장되었습니다");
+}
+function adminDivColor(divId,c){
+  const d=data.divisions.find(x=>x.id===divId); if(!d) return;
+  d.colorHex=c; d.fg=fgFor(c); d.userColor=true;
+  save(divId); renderAdminBody(); rerender(); toast("색상이 변경되었습니다");
+}
+/* ── 화면 설정 ── */
+function adminDisplayHtml(){
+  const hero=localStorage.getItem(HERO_KEY);
+  const m=data.meta||{};
+  return `<div class="lkd-sec">상단 배너 사진</div>
+  <div class="adm-hero" style="${hero?`background-image:url('${hero}')`:""}">
+    ${hero?"":`<span>등록된 사진이 없습니다</span>`}
+  </div>
+  <div style="display:flex;gap:8px;margin:10px 0 4px">
+    <button class="btn primary sm" onclick="$('#heroFile').click()">사진 변경</button>
+    ${hero?`<button class="btn ghost sm" style="color:var(--bad)" onclick="adminHeroClear()">사진 제거</button>`:""}
+  </div>
+  <div class="adm-note">가로로 긴 사진(예: 학교 전경)이 잘 어울립니다 · 자동으로 크기가 조정됩니다</div>
+
+  <div class="lkd-sec" style="margin-top:18px">비전 문구</div>
+  <div class="fld"><input id="ad_vision" value="${esc(m.vision||PROJECT_VISION)}"
+    onchange="adminMetaSet('vision',this.value)"></div>
+
+  <div class="lkd-sec" style="margin-top:14px">주요 일정 (D-Day)</div>
+  <div class="grid3">
+    <div class="fld"><label>2차년도 종료</label>
+      <input type="date" value="${m.y2end||"2027-02-28"}" onchange="adminMetaSet('y2end',this.value)"></div>
+    <div class="fld"><label>결과보고서 작성</label>
+      <input type="date" value="${m.mReport||"2027-01-05"}" onchange="adminMetaSet('mReport',this.value)"></div>
+    <div class="fld"><label>3차년도 계획서</label>
+      <input type="date" value="${m.mPlan||"2026-12-01"}" onchange="adminMetaSet('mPlan',this.value)"></div>
+  </div>
+  <div class="adm-note">배너 오른쪽 카운트다운에 반영됩니다</div>`;
+}
+function adminMetaSet(field,value){
+  data.meta=data.meta||{}; data.meta[field]=value;
+  metaDirty=true; save(); applyMilestones(); rerender(); toast("저장되었습니다");
+}
+function adminHeroClear(){
+  localStorage.removeItem(HERO_KEY);
+  metaDirty=true; save(); applyHeroPhoto(); renderAdminBody(); toast("배너 사진을 제거했습니다");
 }
 async function adminSet(id,field,value){
   const {error}=await supa.from("profiles").update({[field]:value,updated_at:new Date().toISOString()}).eq("id",id);
@@ -2595,17 +2698,19 @@ $("#avatarFile").onchange=e=>{
         localStorage.setItem(AV_KEY,JSON.stringify(avatars));
         toast(pendingAvatar+" 사진이 등록되었습니다");
         rerender(); metaDirty=true; cloudPush();
+        if($("#adminModal").classList.contains("show")) renderAdminBody();
       }catch(err){ toast("저장 공간이 부족합니다. 더 작은 사진을 사용하세요"); }
     };
     img.src=r.result;
   };
   r.readAsDataURL(f); e.target.value="";
 };
-function avatarEl(name,col,unassigned){
+function avatarEl(name,col,unassigned,size){
   const src=avatars[name];
-  const click=unassigned?"":`onclick="pickAvatar('${name.replace(/'/g,"\\'")}');event.stopPropagation()" title="클릭 → 사진 등록/변경"`;
-  if(src&&!unassigned) return `<div class="avatar photo" style="background-image:url('${src}')" ${click}></div>`;
-  return `<div class="avatar" style="background:${col}${unassigned?"":";cursor:pointer"}" ${click}>${esc(unassigned?"?":name.charAt(0))}</div>`;
+  const cls="avatar"+(size==="sm"?" av-sm":"");
+  const click=unassigned?"":`onclick="pickAvatar('${String(name).replace(/'/g,"\\'")}');event.stopPropagation()" title="클릭 → 사진 등록/변경"`;
+  if(src&&!unassigned) return `<div class="${cls} photo" style="background-image:url('${src}')" ${click}></div>`;
+  return `<div class="${cls}" style="background:${col}${unassigned?"":";cursor:pointer"}" ${click}>${esc(unassigned?"?":String(name).charAt(0))}</div>`;
 }
 /* 본부 번호 배지 — 본부장 사진이 있으면 얼굴, 없으면 번호 (클릭 시 사진 등록) */
 function leaderBadge(d,num){
@@ -2642,6 +2747,7 @@ $("#heroFile").onchange=e=>{
       try{
         localStorage.setItem(HERO_KEY, cv.toDataURL("image/jpeg",.82));
         applyHeroPhoto(); toast("배너 사진이 변경되었습니다"); metaDirty=true; cloudPush();
+        if($("#adminModal").classList.contains("show")) renderAdminBody();
       }catch(err){ toast("이미지가 너무 큽니다. 더 작은 사진을 선택하세요"); }
     };
     img.src=r.result;
@@ -2664,9 +2770,20 @@ applyTheme(localStorage.getItem("anchor_theme")||"light");
 
 /* ---------- FULLSCREEN & CLOCK & D-DAY ---------- */
 $("#fsBtn").onclick=()=>{ document.fullscreenElement? document.exitFullscreen(): document.documentElement.requestFullscreen(); };
-const Y2_END=new Date(2027,1,28,23,59,59);   // 2차년도 종료 (2027.02.28)
-const MILE_REPORT=new Date(2027,0,5);        // 결과보고서 작성 착수(예상)
-const MILE_PLAN3=new Date(2026,11,1);        // 3차년도 사업계획서 작성 착수(예상)
+/* 주요 일정 — 관리자 모드에서 변경 가능 (data.meta) */
+let Y2_END=new Date(2027,1,28,23,59,59);   // 2차년도 종료
+let MILE_REPORT=new Date(2027,0,5);        // 결과보고서 작성 착수
+let MILE_PLAN3=new Date(2026,11,1);        // 3차년도 사업계획서 작성 착수
+function applyMilestones(){
+  const m=data.meta||{};
+  const p=(s,d)=>{ const t=s?new Date(s+"T23:59:59"):null; return (t&&!isNaN(t))?t:d; };
+  Y2_END     = p(m.y2end,  new Date(2027,1,28,23,59,59));
+  MILE_REPORT= p(m.mReport,new Date(2027,0,5));
+  MILE_PLAN3 = p(m.mPlan,  new Date(2026,11,1));
+  const cap=$("#hdCap"); if(cap&&m.y2end) cap.textContent=m.y2end.replace(/-/g,".");
+  const l1=$("#hdL1"); if(l1&&m.mReport) l1.textContent="(예상 "+m.mReport.replace(/-/g,".")+"~)";
+  const l2=$("#hdL2"); if(l2&&m.mPlan)   l2.textContent="(예상 "+m.mPlan.replace(/-/g,".")+"~)";
+}
 function mileDday(t){
   const diff=Math.ceil((t-today0())/86400000);
   return diff>0?("D-"+diff):(diff===0?"D-Day":"진행 중");
@@ -2703,6 +2820,7 @@ Object.entries(NAME_FIX).forEach(([oldN,newN])=>{
   if(avatars[oldN]&&!avatars[newN]){ avatars[newN]=avatars[oldN]; delete avatars[oldN];
     try{ localStorage.setItem(AV_KEY,JSON.stringify(avatars)); }catch(e){} }
 });
+applyMilestones();
 refreshRoleBtn();
 renderOverview();
 setCloudDot(supa?false:null);
